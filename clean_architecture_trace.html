@@ -1,0 +1,767 @@
+<title>Request Trace</title>
+<style>
+  :root{
+    --bg:#F5F6F9;
+    --bg-grid: rgba(21,27,46,0.05);
+    --ink:#151B2E;
+    --ink-soft:#4B5468;
+    --ink-faint:#8991A6;
+    --line:#B9C0CE;
+    --line-soft:#D6DAE3;
+    --surface:#FFFFFF;
+    --surface-stroke:#1F2333;
+    --panel:#FFFFFF;
+    --panel-stroke:#E1E4EC;
+    --accent:#5B4FE8;
+    --accent-ink:#FFFFFF;
+    --accent-soft:#EEECFC;
+    --accent-soft-stroke:#CFC9F7;
+
+    --dto-fill:#E9EBF1;      --dto-stroke:#6B7383;
+    --abs-fill:#DAF0E4;      --abs-stroke:#3E9C6C;
+    --rules-fill:#DCE6FB;    --rules-stroke:#3E6FC4;
+    --core-fill:#FBEBC0;     --core-stroke:#C08F20;
+
+    --shadow: 0 1px 2px rgba(21,27,46,0.06), 0 8px 24px -12px rgba(21,27,46,0.18);
+    --radius-box:9px;
+    --radius-container:30px;
+    font-size: 16px;
+  }
+
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0F1119;
+      --bg-grid: rgba(255,255,255,0.045);
+      --ink:#E8EAF3;
+      --ink-soft:#AEB4C6;
+      --ink-faint:#767D92;
+      --line:#3B4157;
+      --line-soft:#2A2F42;
+      --surface:#1A1D2B;
+      --surface-stroke:#4A5170;
+      --panel:#171A27;
+      --panel-stroke:#2B3044;
+      --accent:#948CFF;
+      --accent-ink:#12131F;
+      --accent-soft:#211F3A;
+      --accent-soft-stroke:#3B3768;
+
+      --dto-fill:#242939;     --dto-stroke:#7C859C;
+      --abs-fill:#173226;     --abs-stroke:#4FB585;
+      --rules-fill:#182842;   --rules-stroke:#6D97E0;
+      --core-fill:#332A11;    --core-stroke:#E0B84E;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0F1119;
+    --bg-grid: rgba(255,255,255,0.045);
+    --ink:#E8EAF3;
+    --ink-soft:#AEB4C6;
+    --ink-faint:#767D92;
+    --line:#3B4157;
+    --line-soft:#2A2F42;
+    --surface:#1A1D2B;
+    --surface-stroke:#4A5170;
+    --panel:#171A27;
+    --panel-stroke:#2B3044;
+    --accent:#948CFF;
+    --accent-ink:#12131F;
+    --accent-soft:#211F3A;
+    --accent-soft-stroke:#3B3768;
+
+    --dto-fill:#242939;     --dto-stroke:#7C859C;
+    --abs-fill:#173226;     --abs-stroke:#4FB585;
+    --rules-fill:#182842;   --rules-stroke:#6D97E0;
+    --core-fill:#332A11;    --core-stroke:#E0B84E;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    height:100vh;
+    overflow:hidden;
+  }
+  .page{
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+  }
+
+  /* ---------- header ---------- */
+  .topbar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:24px;
+    padding:16px 26px;
+    border-bottom:1px solid var(--line-soft);
+    flex-wrap:wrap;
+    row-gap:10px;
+  }
+  .brand{display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;}
+  .brand h1{
+    font-size:1.15rem;
+    font-weight:700;
+    letter-spacing:-0.01em;
+    margin:0;
+    text-wrap:balance;
+  }
+  .brand h1 em{
+    font-style:normal;
+    color:var(--accent);
+  }
+  .brand p{
+    margin:0;
+    font-size:0.82rem;
+    color:var(--ink-soft);
+  }
+  .legend{
+    display:flex;
+    gap:16px;
+    flex-wrap:wrap;
+    font-family:"IBM Plex Mono", ui-monospace, monospace;
+    font-size:0.72rem;
+    color:var(--ink-soft);
+  }
+  .legend span{display:inline-flex; align-items:center; gap:7px; white-space:nowrap;}
+  .swatch{width:12px; height:12px; border-radius:3px; border:1.4px solid; display:inline-block;}
+  .sw-dto{background:var(--dto-fill); border-color:var(--dto-stroke);}
+  .sw-abs{background:var(--abs-fill); border-color:var(--abs-stroke);}
+  .sw-rules{background:var(--rules-fill); border-color:var(--rules-stroke);}
+  .sw-core{background:var(--core-fill); border-color:var(--core-stroke);}
+
+  /* ---------- stage ---------- */
+  .stage{
+    flex:1 1 auto;
+    min-height:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:8px 20px;
+    background-image:
+      linear-gradient(var(--bg-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+    background-size: 34px 34px;
+    overflow:auto;
+  }
+  #diagram{
+    width:100%;
+    max-width:1240px;
+    height:auto;
+    max-height:100%;
+  }
+
+  /* boxes */
+  .box rect, .box path, .box ellipse{
+    transition: opacity .35s ease, filter .35s ease, stroke-width .35s ease;
+  }
+  .box text{
+    transition: opacity .35s ease;
+    fill:var(--ink);
+    font-family:"IBM Plex Mono", ui-monospace, monospace;
+  }
+  .box .sub{ fill:var(--ink-faint); font-family:"IBM Plex Sans", sans-serif; font-style:italic;}
+  .box.dim rect, .box.dim path, .box.dim ellipse{ opacity:.32; }
+  .box.dim text{ opacity:.45; }
+  .box.active .shape{
+    filter: drop-shadow(0 0 0 rgba(0,0,0,0)); /* base */
+    stroke: var(--accent) !important;
+    stroke-width:3.2px;
+  }
+  .box.active .shape.glow{ filter: drop-shadow(0 0 9px var(--accent)); }
+
+  .container-box rect{ fill:none; stroke:var(--line); stroke-width:1.6px; }
+  .container-label{ fill:var(--ink-soft); font-size:15px; font-family:"IBM Plex Sans"; }
+
+  .bx-surface{ fill:var(--surface); stroke:var(--surface-stroke); stroke-width:1.6px; }
+  .bx-dto{ fill:var(--dto-fill); stroke:var(--dto-stroke); stroke-width:1.6px; }
+  .bx-abs{ fill:var(--abs-fill); stroke:var(--abs-stroke); stroke-width:1.6px; }
+  .bx-rules{ fill:var(--rules-fill); stroke:var(--rules-stroke); stroke-width:1.6px; }
+  .bx-core{ fill:var(--core-fill); stroke:var(--core-stroke); stroke-width:1.6px; }
+
+  .boundary{ stroke:var(--line); stroke-width:2px; }
+
+  .arrow{
+    fill:none;
+    stroke:var(--ink-faint);
+    stroke-width:2px;
+    opacity:.85;
+    transition: stroke .35s ease, opacity .35s ease, stroke-width .35s ease;
+  }
+  .arrow.visited{ stroke:var(--accent-soft-stroke); opacity:.9; }
+  .arrow.on{ stroke:var(--accent); stroke-width:2.8px; opacity:1; }
+
+  .impl-line{
+    fill:none;
+    stroke:var(--ink-faint);
+    stroke-width:2px;
+    stroke-dasharray:7 6;
+    opacity:.85;
+    transition: stroke .35s ease, opacity .35s ease;
+  }
+  .impl-line.visited{ stroke:var(--accent-soft-stroke); opacity:.9; }
+  .impl-line.on{
+    stroke:var(--accent);
+    stroke-width:2.6px;
+    opacity:1;
+    animation: dashflow 0.6s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce){
+    .impl-line.on{ animation:none; }
+  }
+  @keyframes dashflow{ to{ stroke-dashoffset:-26; } }
+
+  marker#arrow path{ fill:var(--ink-faint); }
+  marker#arrowVisited path{ fill:var(--accent-soft-stroke); }
+  marker#arrowOn path{ fill:var(--accent); }
+  marker#arrowOpen path{ fill:none; stroke:var(--ink-faint); stroke-width:1.8px; }
+  marker#arrowOpenVisited path{ fill:none; stroke:var(--accent-soft-stroke); stroke-width:1.8px; }
+  marker#arrowOpenOn path{ fill:none; stroke:var(--accent); stroke-width:2px; }
+
+  .pulse{ fill:var(--accent); filter: drop-shadow(0 0 5px var(--accent)); opacity:0; }
+
+  /* ---------- footer / transport ---------- */
+  .transport{
+    border-top:1px solid var(--line-soft);
+    background:var(--panel);
+    padding:16px 26px 18px;
+    display:grid;
+    grid-template-columns: minmax(0,1.5fr) minmax(300px,1fr);
+    gap:28px;
+    align-items:start;
+    min-height:258px;
+  }
+  .narrative .stepnum{
+    font-family:"IBM Plex Mono", monospace;
+    font-size:0.72rem;
+    letter-spacing:.08em;
+    color:var(--accent);
+    font-weight:600;
+  }
+  .narrative h2{
+    margin:3px 0 6px;
+    font-size:1.18rem;
+    font-weight:700;
+    letter-spacing:-0.01em;
+    text-wrap:balance;
+  }
+  .narrative p{
+    margin:0;
+    font-size:0.95rem;
+    line-height:1.5;
+    color:var(--ink-soft);
+    max-width:62ch;
+  }
+  .payload{
+    margin-top:10px;
+    display:inline-flex;
+    align-items:baseline;
+    gap:8px;
+    font-family:"IBM Plex Mono", monospace;
+    font-size:0.78rem;
+    background:var(--accent-soft);
+    border:1px solid var(--accent-soft-stroke);
+    color:var(--ink);
+    border-radius:7px;
+    padding:6px 10px;
+    max-width:100%;
+    overflow-x:auto;
+    white-space:nowrap;
+  }
+  .payload .plabel{ color:var(--accent); font-weight:600; flex:none; }
+  .payload[hidden]{ display:none; }
+
+  .controls{ display:flex; flex-direction:column; gap:12px; align-items:flex-end; }
+  .transport-buttons{ display:flex; gap:8px; }
+  .tbtn{
+    font-family:"IBM Plex Mono", monospace;
+    font-size:0.82rem;
+    font-weight:600;
+    border:1.4px solid var(--panel-stroke);
+    background:var(--surface);
+    color:var(--ink);
+    border-radius:8px;
+    padding:9px 14px;
+    cursor:pointer;
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    transition: background .15s ease, border-color .15s ease, transform .1s ease;
+  }
+  .tbtn:hover{ border-color:var(--accent); }
+  .tbtn:active{ transform: translateY(1px); }
+  .tbtn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  .tbtn.primary{ background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
+  .tbtn:disabled{ opacity:.4; cursor:not-allowed; }
+
+  .scrubber{ display:flex; flex-direction:column; gap:6px; width:100%; align-items:flex-end;}
+  .scrub-track{
+    position:relative;
+    display:flex;
+    justify-content:space-between;
+    width:100%;
+    max-width:360px;
+  }
+  .scrub-track::before{
+    content:"";
+    position:absolute;
+    left:8px; right:8px; top:50%;
+    height:2px;
+    background:var(--line-soft);
+    transform:translateY(-50%);
+    z-index:0;
+  }
+  .stop{
+    position:relative;
+    z-index:1;
+    width:17px; height:17px;
+    border-radius:50%;
+    background:var(--surface);
+    border:1.6px solid var(--line);
+    cursor:pointer;
+    padding:0;
+    display:flex; align-items:center; justify-content:center;
+    font-family:"IBM Plex Mono", monospace;
+    font-size:0.55rem;
+    color:var(--ink-faint);
+    transition: all .2s ease;
+  }
+  .stop:hover{ border-color:var(--accent); }
+  .stop.done{ background:var(--accent-soft); border-color:var(--accent-soft-stroke); color:var(--ink-soft);}
+  .stop.now{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:var(--accent-ink);
+    width:20px; height:20px;
+    box-shadow:0 0 0 4px var(--accent-soft);
+  }
+  .scrub-hint{ font-size:0.68rem; color:var(--ink-faint); }
+
+  @media (max-width: 880px){
+    .transport{ grid-template-columns: 1fr; min-height:0; }
+    .controls{ align-items:flex-start; }
+    .scrub-track{ max-width:100%; }
+    .legend{ display:none; }
+  }
+</style>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<div class="page">
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>View Profile</h1>
+      <p>Tracing one button click through the layers of Clean Architecture</p>
+    </div>
+    <div class="legend">
+      <span><i class="swatch sw-dto"></i>Data transfer object</span>
+      <span><i class="swatch sw-abs"></i>Abstraction</span>
+      <span><i class="swatch sw-rules"></i>Business rules</span>
+      <span><i class="swatch sw-core"></i>Use Cases</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <svg id="diagram" viewBox="26 67 1236 854" role="img" aria-labelledby="svgTitle svgDesc">
+      <title id="svgTitle">Clean Architecture request cycle diagram</title>
+      <desc id="svgDesc">A Controller sends a Request Model to a Use Case and also calls the Use Case directly. The Use Case reads Entities, and asks a Repository Interface for data; a Repository implements that interface and reads a Database. The Use Case builds a Response Model and calls a Presenter Interface; a Presenter implements that interface and also reads the Response Model directly. View and View Model are out of scope for this lecture.</desc>
+
+      <defs>
+        <marker id="arrow" markerWidth="15" markerHeight="15" refX="11" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+          <path d="M0,0 L11,5 L0,10 Z"></path>
+        </marker>
+        <marker id="arrowVisited" markerWidth="15" markerHeight="15" refX="11" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+          <path d="M0,0 L11,5 L0,10 Z"></path>
+        </marker>
+        <marker id="arrowOn" markerWidth="15" markerHeight="15" refX="11" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+          <path d="M0,0 L11,5 L0,10 Z"></path>
+        </marker>
+        <marker id="arrowOpen" markerWidth="17" markerHeight="17" refX="12.5" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+          <path d="M0,0 L12.5,5.5 L0,11 Z"></path>
+        </marker>
+        <marker id="arrowOpenVisited" markerWidth="17" markerHeight="17" refX="12.5" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+          <path d="M0,0 L12.5,5.5 L0,11 Z"></path>
+        </marker>
+        <marker id="arrowOpenOn" markerWidth="17" markerHeight="17" refX="12.5" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+          <path d="M0,0 L12.5,5.5 L0,11 Z"></path>
+        </marker>
+      </defs>
+
+      <!-- boundaries: one vertical (Controller/Presenter side), one horizontal (Repository/Database side) -->
+      <line class="boundary" x1="453.8" y1="90.8" x2="453.8" y2="668.2"></line>
+      <line class="boundary" x1="461.8" y1="90.8" x2="461.8" y2="668.2"></line>
+      <line class="boundary" x1="429.0" y1="635.5" x2="1179.8" y2="635.5"></line>
+      <line class="boundary" x1="429.0" y1="643.5" x2="1179.8" y2="643.5"></line>
+
+      <!-- ================= ARROWS ================= -->
+      <g id="arrows">
+        <polyline id="a1" class="arrow" marker-end="url(#arrow)" points="313.5,222.7 430,222.7 430,156.7 552.8,156.7"></polyline>
+        <polyline id="a2" class="arrow" marker-end="url(#arrow)" points="313.5,240 430,240 430,292 750.8,292"></polyline>
+        <polyline id="a3" class="arrow" marker-end="url(#arrow)" points="849.8,242.5 849.8,156.7 750.8,156.7"></polyline>
+        <polyline id="a4a" class="arrow" marker-end="url(#arrow)" points="948.8,265 1030,265 1030,250.8 1105.5,250.8"></polyline>
+        <polyline id="a4b" class="arrow" marker-end="url(#arrow)" points="948.8,315 1030,315 1030,333.3 1105.5,333.3"></polyline>
+        <polyline id="a5" class="arrow" marker-end="url(#arrow)" points="790,341.5 790,437.3 544.5,437.3"></polyline>
+        <polyline id="a6" class="arrow" marker-end="url(#arrow)" points="882.9,341.5 882.9,500.4"></polyline>
+        <polyline id="a7" class="arrow" marker-end="url(#arrow)" points="899.3,341.5 899.3,410 1072.5,410 1072.5,498.3"></polyline>
+        <polyline id="a8" class="arrow" marker-end="url(#arrow)" points="313.5,437.3 544.5,437.3"></polyline>
+        <polyline id="a9" class="arrow" marker-end="url(#arrow)" points="1072.5,750.7 1072.5,796.9"></polyline>
+
+        <polyline id="d1" class="impl-line" marker-end="url(#arrowOpen)" points="214.5,486.8 214.5,537.5 800.2,537.5"></polyline>
+        <polyline id="d2" class="impl-line" marker-end="url(#arrowOpen)" points="1072.5,688.0 1072.5,576.7"></polyline>
+      </g>
+
+      <!-- traveling pulse dots -->
+      <circle class="pulse" id="pulse0" r="6"></circle>
+      <circle class="pulse" id="pulse1" r="6"></circle>
+      <circle class="pulse" id="pulse2" r="6"></circle>
+
+      <!-- ================= CONTAINER ================= -->
+      <g class="container-box">
+        <rect x="49.5" y="354.8" width="321.8" height="214.5" rx="26"></rect>
+        <text class="container-label" x="210.4" y="593.3" text-anchor="middle">Delivery Mechanism</text>
+      </g>
+
+      <!-- ================= BOXES ================= -->
+
+      <!-- Controller -->
+      <g class="box" id="box-controller">
+        <rect class="shape bx-surface" x="115.5" y="173.2" width="198" height="99" rx="9"></rect>
+        <text x="214.5" y="230" text-anchor="middle" font-size="22" font-weight="600">Controller</text>
+        <text class="sub" x="214.5" y="293" text-anchor="middle" font-size="14">handles user input</text>
+      </g>
+
+      <!-- Request / Response Model -->
+      <g class="box" id="box-requestModel">
+        <rect class="shape bx-dto" x="552.8" y="107.2" width="198" height="99" rx="9"></rect>
+        <text x="651.8" y="163" text-anchor="middle" font-size="21">Request Model</text>
+      </g>
+      <g class="box" id="box-responseModel">
+        <rect class="shape bx-dto" x="544.5" y="387.8" width="214.5" height="99" rx="9"></rect>
+        <text x="651.75" y="444" text-anchor="middle" font-size="21">Response Model</text>
+      </g>
+
+      <!-- Use Case -->
+      <g class="box" id="box-useCase">
+        <rect class="shape bx-core glow" x="750.8" y="242.5" width="198" height="99" rx="10"></rect>
+        <text x="849.8" y="300" text-anchor="middle" font-size="24" font-weight="600">Use Case</text>
+      </g>
+
+      <!-- Entities -->
+      <g class="box" id="box-entity1">
+        <rect class="shape bx-rules" x="1105.5" y="217.8" width="132" height="66" rx="8"></rect>
+        <text x="1171.5" y="258" text-anchor="middle" font-size="20">Entity</text>
+      </g>
+      <g class="box" id="box-entity2">
+        <rect class="shape bx-rules" x="1105.5" y="300.3" width="132" height="66" rx="8"></rect>
+        <text x="1171.5" y="340" text-anchor="middle" font-size="20">Entity</text>
+      </g>
+
+      <!-- Presenter Interface / Repository Interface -->
+      <g class="box" id="box-presenterInterface">
+        <rect class="shape bx-abs" x="800.2" y="500.4" width="166.6" height="74.2" rx="9"></rect>
+        <text x="883.5" y="528" text-anchor="middle" font-size="20">Presenter</text>
+        <text x="883.5" y="550" text-anchor="middle" font-size="20">Interface</text>
+      </g>
+      <g class="box" id="box-repoInterface">
+        <rect class="shape bx-abs" x="981.8" y="498.3" width="181.5" height="78.4" rx="9"></rect>
+        <text x="1072.55" y="521" text-anchor="middle" font-size="20">Repository</text>
+        <text x="1072.55" y="543" text-anchor="middle" font-size="20">Interface</text>
+        <text class="sub" x="1072.55" y="565" text-anchor="middle" font-size="12.5">finds / saves Entities</text>
+      </g>
+
+      <!-- Delivery Mechanism contents -->
+      <g class="box" id="box-presenter">
+        <rect class="shape bx-surface" x="115.5" y="387.8" width="198" height="99" rx="9"></rect>
+        <text x="214.5" y="444" text-anchor="middle" font-size="21" font-weight="600">Presenter</text>
+      </g>
+
+      <!-- Repository / Database -->
+      <g class="box" id="box-repository">
+        <rect class="shape bx-surface" x="973.5" y="688.0" width="198" height="62.7" rx="8"></rect>
+        <text x="1072.5" y="726" text-anchor="middle" font-size="21" font-weight="600">Repository</text>
+      </g>
+      <g class="box" id="box-database">
+        <path class="shape bx-surface" d="M 981.75 810.9 A 90.75 14 0 0 0 1163.25 810.9 L 1163.25 882 A 90.75 14 0 0 1 981.75 882 Z"></path>
+        <ellipse class="shape bx-surface" cx="1072.5" cy="810.9" rx="90.75" ry="14"></ellipse>
+        <text x="1072.5" y="862" text-anchor="middle" font-size="20">Database</text>
+      </g>
+
+    </svg>
+  </main>
+
+  <footer class="transport">
+    <div class="narrative">
+      <div class="stepnum" id="stepnum">STEP 00 / 09</div>
+      <h2 id="steptitle">The Full Cycle</h2>
+      <p id="steptext">Loading…</p>
+      <div class="payload" id="payload" hidden>
+        <span class="plabel" id="payloadLabel">Payload</span>
+        <span id="payloadCode"></span>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="transport-buttons">
+        <button class="tbtn" id="btnPrev" aria-label="Previous step">◀ Prev</button>
+        <button class="tbtn primary" id="btnPlay" aria-label="Play">▶ Play</button>
+        <button class="tbtn" id="btnNext" aria-label="Next step">Next ▶</button>
+      </div>
+      <div class="scrubber">
+        <div class="scrub-track" id="scrubTrack" role="tablist" aria-label="Step scrubber"></div>
+        <div class="scrub-hint">← → to step · space to play/pause · click a stop to jump</div>
+      </div>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var P = {
+    a1:[[313.5,222.7],[430,222.7],[430,156.7],[552.8,156.7]],
+    a2:[[313.5,240],[430,240],[430,292],[750.8,292]],
+    a3:[[849.8,242.5],[849.8,156.7],[750.8,156.7]],
+    a4a:[[948.8,265],[1030,265],[1030,250.8],[1105.5,250.8]],
+    a4b:[[948.8,315],[1030,315],[1030,333.3],[1105.5,333.3]],
+    a5:[[790,341.5],[790,437.3],[544.5,437.3]],
+    a6:[[882.9,341.5],[882.9,500.4]],
+    a7:[[899.3,341.5],[899.3,410],[1072.5,410],[1072.5,498.3]],
+    a8:[[313.5,437.3],[544.5,437.3]],
+    a9:[[1072.5,750.7],[1072.5,796.9]]
+  };
+
+  var steps = [
+    { title:"The Full Cycle", boxes:[], arrows:[], dashed:[],
+      text:"Watch one click on “View Profile” travel through every layer of this architecture. Press ▶ or → to start." },
+
+    { title:"Controller", boxes:["controller"], arrows:[], dashed:[],
+      text:"The Controller's only job is noticing raw input — a click, a tap, a form submit. It lives in the Delivery Mechanism because how a user says what they want is always tied to one specific technology." },
+
+    { title:"Controller → Request Model", boxes:["controller","requestModel"], arrows:["a1"],
+      text:"The Controller packages the user's id into a Request Model — plain data, no behavior. This is a DTO: it exists only to carry that data across the boundary.",
+      payload:{label:"Request Model", code:'{ userId: "user-42" }'} },
+
+    { title:"Controller → Use Case, Use Case → Request Model", boxes:["controller","useCase","requestModel"], arrows:["a2","a3"],
+      text:"The Controller calls the Use Case directly, and the Use Case reads the Request Model it was handed. No interface on either arrow: Controller → Use Case and Use Case → Request Model already point inward, so the Dependency Rule doesn't require one here." },
+
+    { title:"Use Case → Repository Interface", boxes:["useCase","repoInterface"], arrows:["a7"],
+      text:"To actually do its job, the Use Case needs the user's data — but it doesn't have it yet. “Database” is an outward, technology detail, so it asks through the Repository Interface instead, an abstraction the business-logic side owns. This interface is not optional; without it, the arrow would point straight out of the circle." },
+
+    { title:"Repository ⇢ Interface, → Database", boxes:["repoInterface","repository","database"], arrows:["a9"], dashed:["d2"],
+      text:"The concrete Repository implements that interface and runs the actual query — the one class in this whole diagram allowed to know it's talking to a real database. Swap databases entirely, and only this box changes. It hands back plain Entities, built from whatever the query returned." },
+
+    { title:"Use Case ↔ Entities", boxes:["useCase","entity1","entity2"], arrows:["a4a","a4b"],
+      text:"Now the Use Case has what it needs: real Entities, handed back from that Repository call — the business rules that would be true no matter what app you put in front of them, like what counts as VIP. It reads and calls methods on them directly. Still no interface: Entity sits even further inward, so this dependency already points the right way.",
+      payload:{label:"Entity", code:'User { name: "Ada Lovelace", points: 1500 }'} },
+
+    { title:"Use Case → Response Model", boxes:["useCase","responseModel"], arrows:["a5"],
+      text:"With the Entity's data in hand, the Use Case packages a result — name, points, VIP status — into a Response Model, another DTO, ready to cross back out toward the screen.",
+      payload:{label:"Response Model", code:'{ fullName: "Ada Lovelace", loyaltyPoints: 1500, isVip: true }'} },
+
+    { title:"Use Case → Presenter Interface", boxes:["useCase","presenterInterface"], arrows:["a6"],
+      text:"Same trick as the database, mirrored on this side: “the screen” is outward too, so the Use Case hands off through a Presenter Interface, never to a concrete Presenter class directly. This is the second, and last, mandatory interface in the diagram." },
+
+    { title:"Presenter ⇢ Interface, reads Response Model", boxes:["presenterInterface","presenter","responseModel"], arrows:["a8"], dashed:["d1"],
+      text:"The concrete Presenter — inside the Delivery Mechanism — implements that interface, and also reads the Response Model directly to get the data it needs to display. What the Presenter actually does with it — building a view-ready format, rendering it on screen — is next lecture's material. For today, the trace ends here: the request has made its full round trip through the architecture." }
+  ];
+
+  var current = 0;
+  var playing = false;
+  var playTimer = null;
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var svg = document.getElementById("diagram");
+  var allBoxes = Array.prototype.slice.call(document.querySelectorAll(".box"));
+  var allArrows = Array.prototype.slice.call(document.querySelectorAll(".arrow"));
+  var allImpl = Array.prototype.slice.call(document.querySelectorAll(".impl-line"));
+  var pulses = [document.getElementById("pulse0"), document.getElementById("pulse1"), document.getElementById("pulse2")];
+
+  var stepnumEl = document.getElementById("stepnum");
+  var titleEl = document.getElementById("steptitle");
+  var textEl = document.getElementById("steptext");
+  var payloadEl = document.getElementById("payload");
+  var payloadLabelEl = document.getElementById("payloadLabel");
+  var payloadCodeEl = document.getElementById("payloadCode");
+  var btnPrev = document.getElementById("btnPrev");
+  var btnNext = document.getElementById("btnNext");
+  var btnPlay = document.getElementById("btnPlay");
+  var scrubTrack = document.getElementById("scrubTrack");
+
+  // build scrubber
+  steps.forEach(function(s, i){
+    var b = document.createElement("button");
+    b.className = "stop";
+    b.textContent = i;
+    b.setAttribute("role","tab");
+    b.setAttribute("aria-label","Step " + i + ": " + s.title);
+    b.addEventListener("click", function(){ stop(); goTo(i); });
+    scrubTrack.appendChild(b);
+  });
+  var stopEls = Array.prototype.slice.call(scrubTrack.querySelectorAll(".stop"));
+
+  function segLength(a,b){ return Math.hypot(b[0]-a[0], b[1]-a[1]); }
+
+  function animateAlong(pulseEl, pts, duration){
+    if (!pulseEl) return;
+    if (reduceMotion){
+      var last = pts[pts.length-1];
+      pulseEl.setAttribute("cx", last[0]);
+      pulseEl.setAttribute("cy", last[1]);
+      return;
+    }
+    var lens = [];
+    var total = 0;
+    for (var i=0;i<pts.length-1;i++){ var L = segLength(pts[i],pts[i+1]); lens.push(L); total += L; }
+    if (total === 0) return;
+    var start = null;
+    pulseEl.style.opacity = 1;
+    function frame(ts){
+      if (start === null) start = ts;
+      var elapsed = ts - start;
+      var frac = Math.min(elapsed / duration, 1);
+      var dist = frac * total;
+      var i = 0;
+      while (i < lens.length && dist > lens[i]){ dist -= lens[i]; i++; }
+      i = Math.min(i, lens.length-1);
+      var a = pts[i], b = pts[i+1] || pts[i];
+      var segFrac = lens[i] ? dist / lens[i] : 0;
+      var x = a[0] + (b[0]-a[0]) * segFrac;
+      var y = a[1] + (b[1]-a[1]) * segFrac;
+      pulseEl.setAttribute("cx", x);
+      pulseEl.setAttribute("cy", y);
+      if (frac < 1){
+        requestAnimationFrame(frame);
+      } else {
+        pulseEl.style.opacity = 0;
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function render(n){
+    var s = steps[n];
+
+    // boxes
+    allBoxes.forEach(function(el){
+      var id = el.id.replace("box-","");
+      el.classList.remove("active","dim");
+      if (n === 0) return;
+      if (s.boxes.indexOf(id) !== -1) el.classList.add("active");
+      else el.classList.add("dim");
+    });
+
+    // visited set = union of all arrows/dashed from steps 1..n
+    var visitedArrows = {}, visitedDashed = {};
+    for (var i=1;i<=n;i++){
+      (steps[i].arrows||[]).forEach(function(a){ visitedArrows[a]=true; });
+      (steps[i].dashed||[]).forEach(function(a){ visitedDashed[a]=true; });
+    }
+
+    function markerFor(isOn, isVisited, open){
+      var suffix = isOn ? "On" : (isVisited ? "Visited" : "");
+      return "url(#arrow" + (open ? "Open" : "") + suffix + ")";
+    }
+
+    allArrows.forEach(function(el){
+      el.classList.remove("on","visited");
+      var isVisited = !!visitedArrows[el.id];
+      var isOn = (s.arrows||[]).indexOf(el.id) !== -1;
+      if (isVisited) el.classList.add("visited");
+      if (isOn) el.classList.add("on");
+      el.setAttribute("marker-end", markerFor(isOn, isVisited, false));
+    });
+    allImpl.forEach(function(el){
+      el.classList.remove("on","visited");
+      var isVisited = !!visitedDashed[el.id];
+      var isOn = (s.dashed||[]).indexOf(el.id) !== -1;
+      if (isVisited) el.classList.add("visited");
+      if (isOn) el.classList.add("on");
+      el.setAttribute("marker-end", markerFor(isOn, isVisited, true));
+    });
+
+    // pulses
+    pulses.forEach(function(p){ p.style.opacity = 0; });
+    if (s.arrows && s.arrows.length){
+      s.arrows.forEach(function(id, idx){
+        var pts = P[id];
+        if (pts && pulses[idx]) {
+          setTimeout(function(){ animateAlong(pulses[idx], pts, 800); }, idx * 140);
+        }
+      });
+    }
+
+    // text panel
+    stepnumEl.textContent = "STEP " + String(n).padStart(2,"0") + " / " + String(steps.length-1).padStart(2,"0");
+    titleEl.textContent = s.title;
+    textEl.textContent = s.text;
+    if (s.payload){
+      payloadEl.hidden = false;
+      payloadLabelEl.textContent = s.payload.label + ":";
+      payloadCodeEl.textContent = s.payload.code;
+    } else {
+      payloadEl.hidden = true;
+    }
+
+    // scrubber
+    stopEls.forEach(function(el, i){
+      el.classList.remove("now","done");
+      if (i === n) el.classList.add("now");
+      else if (i < n) el.classList.add("done");
+      el.setAttribute("aria-current", i === n ? "step" : "false");
+    });
+
+    btnPrev.disabled = (n === 0);
+    btnNext.disabled = (n === steps.length - 1);
+  }
+
+  function goTo(n){
+    current = Math.max(0, Math.min(steps.length - 1, n));
+    render(current);
+  }
+
+  function next(){
+    if (current >= steps.length - 1){ stop(); return; }
+    goTo(current + 1);
+  }
+  function prev(){ goTo(current - 1); }
+
+  function play(){
+    playing = true;
+    btnPlay.innerHTML = "&#10073;&#10073; Pause";
+    playTimer = setInterval(function(){
+      if (current >= steps.length - 1){ stop(); return; }
+      next();
+    }, 3400);
+  }
+  function stop(){
+    playing = false;
+    btnPlay.innerHTML = "&#9654; Play";
+    if (playTimer) clearInterval(playTimer);
+    playTimer = null;
+  }
+  function togglePlay(){
+    if (playing) stop(); else play();
+  }
+
+  btnNext.addEventListener("click", function(){ stop(); next(); });
+  btnPrev.addEventListener("click", function(){ stop(); prev(); });
+  btnPlay.addEventListener("click", togglePlay);
+
+  window.addEventListener("keydown", function(e){
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (e.key === "ArrowRight"){ stop(); next(); e.preventDefault(); }
+    else if (e.key === "ArrowLeft"){ stop(); prev(); e.preventDefault(); }
+    else if (e.key === " "){ togglePlay(); e.preventDefault(); }
+    else if (e.key === "Home"){ stop(); goTo(0); }
+    else if (e.key === "End"){ stop(); goTo(steps.length-1); }
+  });
+
+  render(0);
+})();
+</script>
